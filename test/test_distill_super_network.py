@@ -41,6 +41,7 @@ def run_distill(
     whittle_format=False,
     student_config=None,
     random_init_student=False,
+    loss="forward_kld",
 ):
     teacher_config = Config(
         block_size=2, n_layer=2, n_embd=8, n_head=4, padded_vocab_size=8
@@ -78,7 +79,7 @@ def run_distill(
                 max_norm=1.0,
                 lr_warmup_steps=1,
             ),
-            distill=DistillArgs(),
+            distill=DistillArgs(loss=loss),
             eval=EvalArgs(interval=1, max_iters=1, initial_validation=False),
             optimizer="RMSprop",
             devices=1,
@@ -111,6 +112,15 @@ def test_distill(tmp_path, whittle_format):
         )
         assert hyperparameters["min_ratio"] == 0.01
         assert hyperparameters["train"]["max_tokens"] == 8
+
+
+@pytest.mark.parametrize("loss", ["l2_loss", "mmd_loss"])
+@mock.patch.dict(os.environ, {"DISABLE_TORCH_COMPILE": "1"})
+def test_distill_with_losses_on_raw_teacher_logits(tmp_path, loss):
+    # these losses keep the teacher logits for backward, which fails if they are inference tensors
+    out_dir = run_distill(tmp_path, {"side_effect": [STUDENT_CONFIG]}, loss=loss)
+
+    assert (out_dir / "final" / "lit_model.pth").is_file()
 
 
 @mock.patch.dict(os.environ, {"DISABLE_TORCH_COMPILE": "1"})
