@@ -29,7 +29,13 @@ def test_student_config_source(tmp_path, source):
     teacher_dir = tmp_path / "teacher"
     teacher_dir.mkdir()
     save_config(Config.from_name("pythia-14m"), teacher_dir)
-    student = Config(block_size=2, n_layer=2, n_embd=8, n_head=4, padded_vocab_size=8)
+    student = Config(
+        block_size=2,
+        n_layer=2,
+        n_embd=8,
+        n_head=4,
+        padded_vocab_size=Config.from_name("pythia-14m").padded_vocab_size,
+    )
     save_config(student, tmp_path)
 
     kwargs = {}
@@ -55,6 +61,18 @@ def test_student_config_source(tmp_path, source):
         assert student_config.n_layer == Config.from_name("pythia-14m").n_layer
     else:
         assert (student_config.n_layer, student_config.n_embd) == (2, 8)
+
+
+def test_student_and_teacher_must_share_the_vocabulary(tmp_path):
+    save_config(Config.from_name("pythia-14m"), tmp_path)
+    student = Config(block_size=2, n_layer=2, n_embd=8, n_head=4, padded_vocab_size=8)
+
+    with pytest.raises(AssertionError, match="same vocabulary"):
+        distill_model.setup(
+            model_config=student,
+            teacher_checkpoint_dir=tmp_path,
+            out_dir=tmp_path / "out",
+        )
 
 
 def test_subnetwork_student_rejects_a_student_config(tmp_path):

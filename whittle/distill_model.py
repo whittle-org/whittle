@@ -201,6 +201,13 @@ def setup(
             )
         student_config = Config.from_name(model_name)
 
+    if student_config is not None:
+        assert student_config.padded_vocab_size == teacher_config.padded_vocab_size, (
+            "Student and teacher must share the same vocabulary for logit distillation, "
+            f"got padded_vocab_size {student_config.padded_vocab_size} (student) vs "
+            f"{teacher_config.padded_vocab_size} (teacher)."
+        )
+
     hparams = capture_hparams()
     data = TinyLlama() if data is None else data
 
@@ -568,15 +575,6 @@ def fit(
         loss=distill.loss,
         weight_scheme=distill.weight_scheme,
     )
-    vocab_size_student = student.config.vocab_size
-    vocab_size_teacher = teacher.config.vocab_size
-    print(
-        f"Student vocab size: {vocab_size_student}, Teacher vocab size: {vocab_size_teacher}"
-    )
-    if vocab_size_student > vocab_size_teacher:
-        vocab_size = vocab_size_teacher
-    else:
-        vocab_size = vocab_size_student  # noqa: F841  # unused until vocab slicing is fixed
     if eval.initial_validation:
         val_loss = validate(fabric, student, val_dataloader, max_iters=eval.max_iters)
         val_loss = f"{val_loss:.3f}"
