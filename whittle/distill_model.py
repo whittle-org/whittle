@@ -646,7 +646,9 @@ def fit(
         with fabric.no_backward_sync(student, enabled=is_accumulating):
             logits = student(input_ids)
             teacher.eval()
-            with torch.inference_mode():
+            # not inference_mode: its tensors cannot be saved for backward, and l2_loss and
+            # mmd_loss use the teacher logits directly
+            with torch.no_grad():
                 teacher_logits = teacher(input_ids)
             logits_reshaped = logits.view(-1, logits.size(-1))
             targets_reshaped = targets.view(-1)
