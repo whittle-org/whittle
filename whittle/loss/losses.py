@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import math
+
 import torch
 import torch.nn.functional as F
 
@@ -42,25 +44,34 @@ def symmetric_kl(logits, teacher_logits, temperature, lam=0.9):
     return distill_loss
 
 
-def js_distance(logits, teacher_logits, temperature):
-    # Calculate log-softmax of student and teacher logits
+def js_distance(logits, teacher_logits, temperature) -> torch.Tensor:
+    """Compute the Jensen-Shannon divergence for knowledge distillation.
+
+    Args:
+        logits (torch.Tensor): Student logits.
+        teacher_logits (torch.Tensor): Teacher logits.
+        temperature (float): Temperature applied to both sets of logits.
+
+    Returns:
+        torch.Tensor: The batch mean divergence scaled by the squared temperature.
+    """
     student_logprobs = F.log_softmax(logits / temperature, dim=-1)
     teacher_logprobs = F.log_softmax(teacher_logits / temperature, dim=-1)
 
-    # Average the probabilities
-    teacher_probs = F.softmax(teacher_logits / temperature, dim=-1)
-    student_probs = F.softmax(logits / temperature, dim=-1)
-    avg_probs = 0.5 * (teacher_probs + student_probs)
+    # Keep the mixture in log space even when both probabilities underflow.
+    mixture_logprobs = torch.logaddexp(student_logprobs, teacher_logprobs) - math.log(2)
 
-    # Compute JS Divergence using the sum of two KL divergences
+    # F.kl_div computes KL(target || input).
     js_div = 0.5 * (
-        F.kl_div(student_logprobs, avg_probs, reduction="batchmean")
-        + F.kl_div(teacher_logprobs, avg_probs, reduction="batchmean")
+        F.kl_div(
+            mixture_logprobs, student_logprobs, reduction="batchmean", log_target=True
+        )
+        + F.kl_div(
+            mixture_logprobs, teacher_logprobs, reduction="batchmean", log_target=True
+        )
     )
 
-    # Scale by temperature squared
-    distill_loss = js_div * (temperature**2)
-    return distill_loss
+    return js_div * (temperature**2)
 
 
 def simple_cross_entropy(logits, teacher_logits, temperature):
